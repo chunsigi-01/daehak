@@ -204,7 +204,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:
 let rw=0,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rw);rw=setTimeout(()=>{if(!busy)rebuild()},200)});
 }
 {
-const API='';
+const API='https://script.google.com/macros/s/AKfycbzjnN08cRdQbOb1wPdvOpzwM_FHE81pG9CVEtPi84QG-1C2b1jxmnAPkBBRMElF8My0PA/exec';
 const g=i=>document.getElementById(i);
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
 const lock=on=>document.body.classList.toggle('locked',on);
