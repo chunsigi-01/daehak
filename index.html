@@ -59,6 +59,40 @@ body.big{--hs:32px;--es:17px}
 body.hideEum .hint{display:block}
 </style>
 <main id="main"></main>
+<style>
+#gate{position:fixed;inset:0;z-index:10;background:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);display:none;overflow-y:auto}
+body.locked #gate{display:block}
+body.locked header,body.locked main,body.locked footer{visibility:hidden}
+#gate .f1{max-width:460px;margin:0 auto;border:3px solid var(--red);padding:3px;min-height:100%}
+#gate .f2{border:1px solid var(--red);min-height:calc(100dvh - 60px);padding:28px 20px;display:flex;flex-direction:column;gap:12px}
+#gate .tt{writing-mode:vertical-rl;text-orientation:upright;font-size:44px;font-weight:700;letter-spacing:.18em;align-self:center;margin:8px 0 4px}
+#gate .st{writing-mode:vertical-rl;text-orientation:upright;font-size:15px;color:var(--sub);letter-spacing:.2em;align-self:center;margin-bottom:8px}
+#gate p{margin:0;text-align:center;font-size:15px;color:var(--sub)}
+#gate label{font-size:14px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
+#gate input{font:inherit;font-size:16px;height:48px;padding:0 12px;border:1px solid var(--rule);background:light-dark(#fffdf7,#221e18);color:var(--ink);border-radius:0}
+#gate input:focus{outline:2px solid var(--red);outline-offset:0}
+#gate .go{height:50px;background:var(--red);color:#fff;font-size:16px;letter-spacing:.1em;margin-top:4px}
+#gate .go[disabled]{opacity:.6}
+#gate .msg{min-height:3.2em;text-align:center;font-size:15px;line-height:1.6}
+#gate .msg.err{color:var(--to)}
+#gate .re{height:44px;border:1px solid var(--rule);font-size:14px;color:var(--sub);display:none}
+#gate .re.on{display:block}
+#gate .other{font-size:13px;color:var(--sub);text-decoration:underline;align-self:center;display:none}
+#gate .other.on{display:block}
+</style>
+<div id="gate" role="dialog" aria-label="사용자 등록"><div class="f1"><div class="f2">
+<div class="tt">大學</div><div class="st">經一章 끊어읽기</div>
+<p>등록된 분만 읽을 수 있습니다.<br>이메일을 넣으면 신청이 접수되고, 승인되면 열립니다.</p>
+<form id="gform" novalidate>
+<label>이메일<input id="gEmail" type="email" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></label>
+<label style="margin-top:10px">이름 (선택)<input id="gName" type="text" autocomplete="name" maxlength="40" placeholder="홍길동"></label>
+<button class="go" id="gGo" type="submit" style="width:100%;margin-top:14px">들어가기 · 신청하기</button>
+</form>
+<div class="msg" id="gMsg" aria-live="polite"></div>
+<button class="re" id="gRe" type="button">승인되었는지 다시 확인</button>
+<button class="other" id="gOther" type="button">다른 이메일로 하기</button>
+</div></div></div>
+
 
 <style>
 footer{position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
@@ -169,6 +203,44 @@ build();cur=findIdx(+st('dh-n')||1,+st('dh-p')||0);if(cur<0)cur=0;render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 let rw=0,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rw);rw=setTimeout(()=>{if(!busy)rebuild()},200)});
 }
+{
+const API='';
+const g=i=>document.getElementById(i);
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+const lock=on=>document.body.classList.toggle('locked',on);
+const say=(t,err)=>{const m=g('gMsg');m.textContent=t;m.classList.toggle('err',!!err)};
+async function call(action,email,name){
+ const u=API+'?action='+action+'&email='+encodeURIComponent(email)+(name?'&name='+encodeURIComponent(name):'');
+ const c=new AbortController(),tm=setTimeout(()=>c.abort(),15000);
+ try{const r=await fetch(u,{signal:c.signal});return (await r.json()).status}finally{clearTimeout(tm)}
+}
+function show(status,email){
+ g('gRe').classList.toggle('on',status==='pending');g('gOther').classList.toggle('on',status==='pending'||status==='blocked');
+ if(status==='approved'){ls('dh-email',email);ls('dh-ok','1');say('');lock(false);return}
+ ls('dh-ok',null);lock(true);
+ if(status==='pending'){ls('dh-email',email);say('신청이 접수되었습니다. 승인되면 열립니다.')}
+ else if(status==='blocked')say('이 이메일은 사용이 제한되어 있습니다.',true);
+ else if(status==='invalid')say('이메일 주소를 다시 확인해 주세요.',true);
+ else say('등록되지 않은 이메일입니다. 다시 신청해 주세요.',true);
+}
+async function submit(action){
+ const email=g('gEmail').value.trim().toLowerCase(),name=g('gName').value.trim();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('이메일 주소를 정확히 넣어 주세요.',true);g('gEmail').focus();return}
+ g('gGo').disabled=true;g('gRe').disabled=true;say('확인하는 중입니다…');
+ try{show(await call(action,email,name),email)}catch(e){say('연결이 안 됩니다. 인터넷을 확인하고 다시 눌러 주세요.',true)}
+ finally{g('gGo').disabled=false;g('gRe').disabled=false}
+}
+g('gform').addEventListener('submit',e=>{e.preventDefault();submit('request')});
+g('gRe').addEventListener('click',()=>submit('check'));
+g('gOther').addEventListener('click',()=>{ls('dh-email',null);ls('dh-ok',null);g('gEmail').value='';say('');g('gRe').classList.remove('on');g('gOther').classList.remove('on');g('gEmail').focus()});
+g('gEmail').addEventListener('input',()=>{if(g('gMsg').classList.contains('err'))say('')});
+if(API){
+ const em=ls('dh-email');if(em)g('gEmail').value=em;
+ if(ls('dh-ok')==='1'&&em){lock(false);call('check',em).then(s=>{if(s!=='approved')show(s,em)}).catch(()=>{})}
+ else{lock(true);if(em){g('gRe').classList.add('on');g('gOther').classList.add('on');say('신청이 접수되어 있습니다. 승인되면 열립니다.')}}
+}
+}
 </script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
