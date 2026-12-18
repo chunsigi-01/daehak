@@ -100,10 +100,11 @@ let T=null,busy=false;
 function setA(a){if(!T)return;T.top.style.transform=`rotateY(${a}deg)`;const p=Math.min(1,Math.abs(a)/180);T.book.style.setProperty('--pr',p.toFixed(3));T.book.style.setProperty('--sh',Math.sin(p*Math.PI).toFixed(3))}
 function setup(dir){
  const tgt=cur+dir,book=$('book');
- const old=page(cur),nw=page(tgt);
- const hide=document.body.classList.contains('hideEum');
- book.innerHTML=`<div class="pg under">${dir>0?nw:old}</div><div class="pg top">${dir>0?old:nw}</div>`;
- T={dir,tgt,book,top:book.querySelector('.top'),from:dir>0?0:-180,to:dir>0?-180:0};
+ const curEl=book.querySelector('.pg'),nwEl=document.createElement('div');
+ nwEl.innerHTML=page(tgt);
+ if(dir>0){curEl.className='pg top';nwEl.className='pg under';book.insertBefore(nwEl,curEl)}
+ else{curEl.className='pg under';nwEl.className='pg top';book.appendChild(nwEl)}
+ T={dir,tgt,book,top:dir>0?curEl:nwEl,from:dir>0?0:-180,to:dir>0?-180:0};
  setA(T.from);
 }
 function finish(commit){
