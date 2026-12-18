@@ -8,6 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="대학 경1장">
 <title>대학 경1장</title>
+<script>addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__bip=e});addEventListener('appinstalled',()=>{window.__installed=1})</script>
 <meta name="description" content="대학 경1장을 한자와 한글 음을 나란히, 옛 판본처럼 읽는 앱">
 <meta property="og:type" content="website">
 <meta property="og:title" content="대학 경1장">
@@ -87,18 +88,30 @@ body.locked header,body.locked main,body.locked footer{visibility:hidden}
 #gate .re.on{display:block}
 #gate .other{font-size:13px;color:var(--sub);text-decoration:underline;align-self:center;display:none}
 #gate .other.on{display:block}
+#gate .inst,#gFormWrap{display:flex;flex-direction:column;gap:12px}
+#gate .inst[hidden],#gate [hidden]{display:none}
+#gate .ok{font-size:20px;color:var(--ink);letter-spacing:.1em}
+#gate .how{border:1px solid var(--rule);padding:12px 14px;font-size:15px;line-height:1.8;background:light-dark(#fffdf7,#221e18)}
+#gate .how b{color:var(--red)}
 </style>
 <div id="gate" role="dialog" aria-label="사용자 등록"><div class="f1"><div class="f2">
 <div class="tt">大學</div><div class="st">經一章</div>
 <p>등록된 분만 읽을 수 있습니다.<br>이메일을 넣으면 신청이 접수되고, 승인되면 열립니다.</p>
-<form id="gform" novalidate>
+<div id="gFormWrap"><form id="gform" novalidate>
 <label>이메일<input id="gEmail" type="email" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></label>
 <label style="margin-top:10px">이름 (선택)<input id="gName" type="text" autocomplete="name" maxlength="40" placeholder="홍길동"></label>
 <button class="go" id="gGo" type="submit" style="width:100%;margin-top:14px">들어가기 · 신청하기</button>
 </form>
 <div class="msg" id="gMsg" aria-live="polite"></div>
 <button class="re" id="gRe" type="button">승인되었는지 다시 확인</button>
-<button class="other" id="gOther" type="button">다른 이메일로 하기</button>
+<button class="other" id="gOther" type="button">다른 이메일로 하기</button></div>
+<div id="gInst" class="inst" hidden>
+<p class="ok">승인되었습니다</p>
+<button class="go" id="gInstall" type="button">홈 화면에 설치하기</button>
+<div class="how" id="gHow" hidden></div>
+<button class="other on" id="gSkip" type="button">설치 없이 바로 읽기</button>
+</div>
+
 </div></div></div>
 
 
@@ -222,9 +235,17 @@ async function call(action,email,name){
  const c=new AbortController(),tm=setTimeout(()=>c.abort(),15000);
  try{const r=await fetch(u,{signal:c.signal});return (await r.json()).status}finally{clearTimeout(tm)}
 }
+let fresh=false;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function offer(){
+ g('gFormWrap').hidden=true;g('gInst').hidden=false;lock(true);
+ if(!window.__bip){const w=g('gHow');w.hidden=false;g('gInstall').hidden=true;
+  w.innerHTML=isIOS?'아래쪽 <b>공유 버튼(□↑)</b>을 누르고<br><b>「홈 화면에 추가」</b>를 고르세요.':'오른쪽 위 <b>⋮ 메뉴</b>(또는 아래 ≡ 메뉴)에서<br><b>「앱 설치」</b>나 <b>「홈 화면에 추가」</b>를 고르세요.'}
+}
 function show(status,email){
  g('gRe').classList.toggle('on',status==='pending');g('gOther').classList.toggle('on',status==='pending'||status==='blocked');
- if(status==='approved'){ls('dh-email',email);ls('dh-ok','1');say('');lock(false);return}
+ if(status==='approved'){ls('dh-email',email);ls('dh-ok','1');say('');if(fresh&&!standalone()&&!ls('dh-inst')){ls('dh-inst','1');offer();return}lock(false);return}
  ls('dh-ok',null);lock(true);
  if(status==='pending'){ls('dh-email',email);say('신청이 접수되었습니다. 승인되면 열립니다.')}
  else if(status==='blocked')say('이 이메일은 사용이 제한되어 있습니다.',true);
@@ -235,9 +256,12 @@ async function submit(action){
  const email=g('gEmail').value.trim().toLowerCase(),name=g('gName').value.trim();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('이메일 주소를 정확히 넣어 주세요.',true);g('gEmail').focus();return}
  g('gGo').disabled=true;g('gRe').disabled=true;say('확인하는 중입니다…');
- try{show(await call(action,email,name),email)}catch(e){say('연결이 안 됩니다. 인터넷을 확인하고 다시 눌러 주세요.',true)}
+ try{fresh=true;show(await call(action,email,name),email)}catch(e){say('연결이 안 됩니다. 인터넷을 확인하고 다시 눌러 주세요.',true)}
  finally{g('gGo').disabled=false;g('gRe').disabled=false}
 }
+g('gInstall').addEventListener('click',async()=>{const e=window.__bip;if(!e)return;window.__bip=null;e.prompt();let r='dismissed';try{r=(await e.userChoice).outcome}catch(x){}
+ if(r==='accepted'){g('gInstall').hidden=true;const w=g('gHow');w.hidden=false;w.innerHTML='설치되었습니다. 이제 <b>홈 화면의 大學 아이콘</b>으로 여세요.';g('gSkip').textContent='지금 바로 읽기'}});
+g('gSkip').addEventListener('click',()=>{g('gInst').hidden=true;g('gFormWrap').hidden=false;lock(false)});
 g('gform').addEventListener('submit',e=>{e.preventDefault();submit('request')});
 g('gRe').addEventListener('click',()=>submit('check'));
 g('gOther').addEventListener('click',()=>{ls('dh-email',null);ls('dh-ok',null);g('gEmail').value='';say('');g('gRe').classList.remove('on');g('gOther').classList.remove('on');g('gEmail').focus()});
